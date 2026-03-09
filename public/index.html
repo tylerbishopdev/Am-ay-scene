@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storyboard Generator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --mint: #8aecc7;
+      --mint-dim: rgba(138, 236, 199, 0.45);
+      --mint-faint: rgba(138, 236, 199, 0.12);
+      --glass-bg: rgba(90, 140, 130, 0.12);
+      --glass-border: rgba(138, 236, 199, 0.22);
+      --glass-border-hover: rgba(138, 236, 199, 0.45);
+      --glass-blur: 24px;
+      --radius: 18px;
+      --text: #c2f0de;
+      --text-dim: rgba(138, 236, 199, 0.5);
+      --error: #ff8f8f;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(165deg,
+        #c87a3a 0%,
+        #b06832 15%,
+        #8a5535 30%,
+        #5d5043 45%,
+        #3d5a56 60%,
+        #2a524f 75%,
+        #1a3f40 90%,
+        #152f32 100%
+      );
+      background-attachment: fixed;
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* Subtle noise overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 48px 20px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-height: 100vh;
+    }
+
+    /* ── Glass Card ── */
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .glass:hover {
+      border-color: var(--glass-border-hover);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.12);
+    }
+
+    /* ── Upload Zone ── */
+    .upload-zone {
+      padding: 36px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      min-height: 110px;
+    }
+
+    .upload-zone .placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--mint);
+      font-size: 14px;
+      font-weight: 400;
+      letter-spacing: 0.3px;
+    }
+
+    .upload-zone .placeholder .icon {
+      width: 28px;
+      height: 28px;
+      stroke: var(--mint);
+      opacity: 0.9;
+    }
+
+    .upload-zone.has-image { padding: 0; min-height: 200px; }
+
+    .upload-zone img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+    }
+
+    .upload-zone.has-image .placeholder { display: none; }
+
+    .upload-zone.dragover {
+      border-color: var(--mint);
+      box-shadow: 0 0 30px rgba(138, 236, 199, 0.15);
+    }
+
+    /* ── Scene Prompt ── */
+    .prompt-card {
+      padding: 24px;
+    }
+
+    .prompt-card textarea {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.6;
+      resize: none;
+      min-height: 120px;
+      outline: none;
+    }
+
+    .prompt-card textarea::placeholder {
+      color: var(--text-dim);
+    }
+
+    /* ── Controls Row ── */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 4px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ctrl-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .ctrl-select, .ctrl-input {
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 10px;
+      color: var(--mint);
+      font-family: inherit;
+      font-size: 13px;
+      padding: 8px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+      -webkit-appearance: none !important;
+      -moz-appearance: none !important;
+      appearance: none !important;
+      background-image: none !important;
+    }
+
+    select.ctrl-select {
+      -webkit-appearance: none !important;
+      -moz-appearance: none !important;
+      appearance: none !important;
+      background-image: none !important;
+      padding: 8px 14px;
+      min-width: 72px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .ctrl-select::-ms-expand {
+      display: none;
+    }
+
+    .ctrl-select:focus, .ctrl-input:focus {
+      border-color: var(--mint);
+    }
+
+    .ctrl-input {
+      width: 52px;
+      text-align: center;
+      -moz-appearance: textfield;
+    }
+
+    .ctrl-input::-webkit-outer-spin-button,
+    .ctrl-input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .generate-btn {
+      margin-left: auto;
+      background: rgba(138, 236, 199, 0.12);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      color: var(--mint);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 24px;
+      cursor: pointer;
+      letter-spacing: 0.4px;
+      transition: all 0.3s;
+      white-space: nowrap;
+    }
+
+    .generate-btn:hover:not(:disabled) {
+      background: rgba(138, 236, 199, 0.22);
+      border-color: var(--mint);
+      box-shadow: 0 4px 24px rgba(138, 236, 199, 0.12);
+    }
+
+    .generate-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* ── Flow Arrow ── */
+    .flow-arrow {
+      display: flex;
+      justify-content: center;
+      padding: 4px 0;
+    }
+
+    .flow-arrow svg {
+      width: 20px;
+      height: 32px;
+      stroke: var(--mint-dim);
+      stroke-width: 1.5;
+    }
+
+    /* ── Output Section ── */
+    .output-card {
+      padding: 32px 24px;
+      min-height: 340px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .output-card .empty-state {
+      color: var(--text-dim);
+      font-size: 14px;
+      letter-spacing: 0.3px;
+    }
+
+    /* ── Status Bar ── */
+    .status-bar {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+      margin-bottom: 4px;
+    }
+
+    .status-bar.visible { display: flex; }
+
+    .status-spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(138, 236, 199, 0.15);
+      border-top-color: var(--mint);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .status-text {
+      font-size: 13px;
+      color: var(--text-dim);
+      flex: 1;
+    }
+
+    .progress-track {
+      width: 160px;
+      height: 3px;
+      background: rgba(138, 236, 199, 0.08);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--mint), #5ecfb0);
+      border-radius: 2px;
+      transition: width 0.5s ease;
+      width: 0%;
+    }
+
+    /* ── Frame Grid ── */
+    .frame-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .frame-card {
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      background: rgba(60, 100, 95, 0.12);
+      border: 1px solid rgba(138, 236, 199, 0.12);
+      transition: all 0.3s;
+    }
+
+    .frame-card:hover {
+      border-color: var(--glass-border-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+    }
+
+    .frame-card .img-wrap {
+      aspect-ratio: 16/9;
+      background: rgba(40, 80, 75, 0.15);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .frame-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .frame-card .loading-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    .frame-card .loading-placeholder .bar {
+      width: 50px;
+      height: 2px;
+      background: rgba(138, 236, 199, 0.08);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+
+    .frame-card .loading-placeholder .bar::after {
+      content: '';
+      display: block;
+      width: 24px;
+      height: 100%;
+      background: var(--mint-dim);
+      border-radius: 1px;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    @keyframes shimmer {
+      0%, 100% { transform: translateX(-24px); }
+      50% { transform: translateX(50px); }
+    }
+
+    .frame-card .meta {
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .frame-card .frame-num {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--mint);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .frame-card .badge {
+      font-size: 9px;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: var(--mint-faint);
+      color: var(--mint);
+      letter-spacing: 0.5px;
+    }
+
+    /* ── Playback ── */
+    .playback {
+      padding: 24px;
+      display: none;
+    }
+
+    .playback.visible { display: block; }
+
+    .playback-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .preview-stage {
+      aspect-ratio: 16/9;
+      max-width: 100%;
+      background: rgba(30, 60, 55, 0.2);
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(138, 236, 199, 0.08);
+    }
+
+    .preview-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: opacity 0.4s;
+    }
+
+    .playback-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .play-btn {
+      background: rgba(138, 236, 199, 0.12);
+      color: var(--mint);
+      border: 1px solid var(--glass-border);
+      border-radius: 50%;
+      width: 38px;
+      height: 38px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+
+    .play-btn:hover {
+      background: rgba(138, 236, 199, 0.22);
+      border-color: var(--mint);
+    }
+
+    .speed-select {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 8px;
+      color: var(--mint);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 6px 10px;
+      outline: none;
+    }
+
+    .frame-counter {
+      font-size: 12px;
+      color: var(--text-dim);
+      min-width: 60px;
+      text-align: center;
+    }
+
+    .timeline {
+      width: 100%;
+      margin: 14px auto 0;
+      display: flex;
+      gap: 3px;
+    }
+
+    .timeline .tick {
+      flex: 1;
+      height: 4px;
+      background: rgba(138, 236, 199, 0.08);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .timeline .tick.active { background: var(--mint); }
+    .timeline .tick:hover { background: var(--mint-dim); }
+
+    .hidden { display: none !important; }
+
+    /* ── Retry Overlay ── */
+    .retry-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.25s;
+      cursor: pointer;
+      z-index: 5;
+      border-radius: 14px;
+    }
+
+    .frame-card:hover .retry-overlay,
+    .video-card:hover .retry-overlay { opacity: 1; }
+
+    .retry-overlay.busy {
+      opacity: 1;
+      pointer-events: none;
+    }
+
+    .retry-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(138, 236, 199, 0.2);
+      border: 1px solid var(--mint);
+      color: var(--mint);
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.3s, background 0.2s;
+    }
+
+    .retry-overlay:hover .retry-icon {
+      transform: rotate(180deg);
+      background: rgba(138, 236, 199, 0.35);
+    }
+
+    .retry-overlay.busy .retry-icon {
+      animation: spin 0.75s linear infinite;
+      background: rgba(138, 236, 199, 0.1);
+    }
+
+    .video-card .retry-icon {
+      background: rgba(236, 178, 138, 0.2);
+      border-color: #f0c8a2;
+      color: #f0c8a2;
+    }
+
+    .video-card .retry-overlay:hover .retry-icon {
+      background: rgba(236, 178, 138, 0.35);
+    }
+
+    .video-card .retry-overlay.busy .retry-icon {
+      background: rgba(236, 178, 138, 0.1);
+    }
+
+    /* ── Assemble Section ── */
+    .assemble-btn {
+      width: 100%;
+      background: rgba(200, 160, 100, 0.12);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(200, 160, 100, 0.28);
+      border-radius: 14px;
+      color: #f0c8a2;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 14px 28px;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+      transition: all 0.3s;
+      text-transform: uppercase;
+    }
+
+    .assemble-btn:hover:not(:disabled) {
+      background: rgba(200, 160, 100, 0.24);
+      border-color: #f0c8a2;
+      box-shadow: 0 4px 28px rgba(200, 160, 100, 0.15);
+    }
+
+    .assemble-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .assemble-status-bar {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+    }
+
+    .assemble-status-bar.visible { display: flex; }
+
+    .assemble-status-bar .status-spinner {
+      border-top-color: #dda06a;
+    }
+
+    .assemble-status-bar .status-text {
+      color: rgba(200, 160, 100, 0.7);
+    }
+
+    .final-video-card {
+      padding: 20px;
+      display: none;
+    }
+
+    .final-video-card.visible { display: block; }
+
+    .final-video-card video {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(200, 160, 100, 0.2);
+    }
+
+    .final-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: rgba(200, 160, 100, 0.6);
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    /* ── Scene Generation Section ── */
+    .scene-section {
+      display: none;
+    }
+
+    .scene-section.visible {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .scene-controls-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 4px;
+    }
+
+    .scene-btn {
+      margin-left: auto;
+      background: rgba(236, 178, 138, 0.14);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(236, 178, 138, 0.28);
+      border-radius: 12px;
+      color: #f0c8a2;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 24px;
+      cursor: pointer;
+      letter-spacing: 0.4px;
+      transition: all 0.3s;
+      white-space: nowrap;
+    }
+
+    .scene-btn:hover:not(:disabled) {
+      background: rgba(236, 178, 138, 0.24);
+      border-color: #f0c8a2;
+      box-shadow: 0 4px 24px rgba(236, 178, 138, 0.12);
+    }
+
+    .scene-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* ── Scene Status ── */
+    .scene-status-bar {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 20px;
+    }
+
+    .scene-status-bar.visible { display: flex; }
+
+    .scene-status-bar .status-spinner {
+      border-top-color: #f0c8a2;
+    }
+
+    .scene-status-bar .status-text {
+      color: rgba(236, 178, 138, 0.7);
+    }
+
+    .scene-status-bar .progress-fill {
+      background: linear-gradient(90deg, #f0c8a2, #e0a070);
+    }
+
+    /* ── Video Grid ── */
+    .video-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .video-card {
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      background: rgba(100, 80, 60, 0.12);
+      border: 1px solid rgba(236, 178, 138, 0.16);
+      transition: all 0.3s;
+    }
+
+    .video-card:hover {
+      border-color: rgba(236, 178, 138, 0.4);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+    }
+
+    .video-card .video-wrap {
+      aspect-ratio: 16/9;
+      background: rgba(60, 50, 40, 0.2);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-card video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .video-card .loading-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: rgba(236, 178, 138, 0.5);
+      font-size: 11px;
+    }
+
+    .video-card .loading-placeholder .bar {
+      width: 50px;
+      height: 2px;
+      background: rgba(236, 178, 138, 0.08);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+
+    .video-card .loading-placeholder .bar::after {
+      content: '';
+      display: block;
+      width: 24px;
+      height: 100%;
+      background: rgba(236, 178, 138, 0.35);
+      border-radius: 1px;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    .video-card .meta {
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .video-card .frame-num {
+      font-size: 10px;
+      font-weight: 600;
+      color: #f0c8a2;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .video-card .badge {
+      font-size: 9px;
+      padding: 2px 8px;
+      border-radius: 8px;
+      background: rgba(236, 178, 138, 0.1);
+      color: #f0c8a2;
+      letter-spacing: 0.5px;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      .app { padding: 28px 14px 60px; gap: 14px; }
+      .controls-row { flex-wrap: wrap; gap: 8px; }
+      .scene-controls-row { flex-wrap: wrap; gap: 8px; }
+      .generate-btn { width: 100%; margin-left: 0; text-align: center; }
+      .scene-btn { width: 100%; margin-left: 0; text-align: center; }
+      .frame-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+      .video-grid { grid-template-columns: 1fr; gap: 12px; }
+      .upload-zone { padding: 28px 16px; }
+      .prompt-card { padding: 18px; }
+      .output-card { padding: 20px 16px; min-height: 260px; }
+    }
+
+    @media (min-width: 1024px) {
+      .app { max-width: 720px; padding: 64px 24px 100px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- Upload -->
+    <div class="glass upload-zone" id="uploadZone">
+      <div class="placeholder">
+        <span>upload first scene image</span>
+        <svg class="icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.338-2.32 3 3 0 013.84 3.548A3.75 3.75 0 0118 19.5H6.75z" />
+        </svg>
+      </div>
+      <img id="previewImg" />
+      <input type="file" id="fileInput" accept="image/*" style="display:none" />
+    </div>
+
+    <!-- Scene Prompt -->
+    <div class="glass prompt-card">
+      <textarea id="promptInput" placeholder="describe scene..." rows="5"></textarea>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-row">
+      <div class="ctrl-group">
+        <span class="ctrl-label">frames</span>
+        <input class="ctrl-input" type="number" id="frameCount" value="10" min="3" max="14" />
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">ratio</span>
+        <select class="ctrl-select" id="aspectRatio" style="-webkit-appearance:none !important;appearance:none !important;">
+          <option value="16:9" selected>16:9</option>
+          <option value="21:9">21:9</option>
+          <option value="3:2">3:2</option>
+          <option value="4:3">4:3</option>
+          <option value="1:1">1:1</option>
+          <option value="9:16">9:16</option>
+        </select>
+      </div>
+      <button class="generate-btn" id="generateBtn" disabled>generate</button>
+    </div>
+
+    <!-- Flow Arrow -->
+    <div class="flow-arrow">
+      <svg viewBox="0 0 20 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <line x1="10" y1="2" x2="10" y2="28" stroke="currentColor"/>
+        <polyline points="5,22 10,28 15,22" stroke="currentColor" fill="none"/>
+      </svg>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="glass status-bar" id="statusBar">
+      <div class="status-spinner" id="spinner"></div>
+      <div class="status-text" id="statusText">Initializing...</div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <!-- Output -->
+    <div class="glass output-card" id="outputCard">
+      <span class="empty-state">scene images output</span>
+      <div class="frame-grid" id="storyboard" style="display:none;"></div>
+    </div>
+
+    <!-- Playback -->
+    <div class="glass playback" id="playback">
+      <div class="playback-title">playback</div>
+      <div class="preview-stage">
+        <img id="playbackImg" />
+      </div>
+      <div class="playback-controls">
+        <select class="speed-select" id="speedSelect">
+          <option value="3000">3s</option>
+          <option value="2000" selected>2s</option>
+          <option value="1000">1s</option>
+          <option value="500">0.5s</option>
+        </select>
+        <button class="play-btn" id="playBtn">&#9654;</button>
+        <div class="frame-counter" id="frameCounter">-/-</div>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </div>
+
+    <!-- Scene Generation -->
+    <div class="scene-section" id="sceneSection">
+
+      <!-- Flow Arrow -->
+      <div class="flow-arrow">
+        <svg viewBox="0 0 20 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="10" y1="2" x2="10" y2="28" stroke="currentColor"/>
+          <polyline points="5,22 10,28 15,22" stroke="currentColor" fill="none"/>
+        </svg>
+      </div>
+
+      <!-- Scene Controls -->
+      <div class="scene-controls-row">
+        <div class="ctrl-group">
+          <span class="ctrl-label">duration</span>
+          <select class="ctrl-select" id="sceneDuration" style="-webkit-appearance:none !important;appearance:none !important;">
+            <option value="5" selected>5s</option>
+            <option value="10">10s</option>
+          </select>
+        </div>
+        <button class="scene-btn" id="sceneBtn">generate scene</button>
+      </div>
+
+      <!-- Scene Status -->
+      <div class="glass scene-status-bar" id="sceneStatusBar">
+        <div class="status-spinner" id="sceneSpinner"></div>
+        <div class="status-text" id="sceneStatusText">Preparing scene...</div>
+        <div class="progress-track">
+          <div class="progress-fill" id="sceneProgressFill"></div>
+        </div>
+      </div>
+
+      <!-- Video Output -->
+      <div class="glass output-card" id="videoOutputCard">
+        <span class="empty-state">video segments output</span>
+        <div class="video-grid" id="videoGrid" style="display:none;"></div>
+      </div>
+
+      <!-- Assemble Section -->
+      <div id="assembleSection" style="display:none;">
+        <div class="flow-arrow">
+          <svg viewBox="0 0 20 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <line x1="10" y1="2" x2="10" y2="28" stroke="currentColor"/>
+            <polyline points="5,22 10,28 15,22" stroke="currentColor" fill="none"/>
+          </svg>
+        </div>
+        <button class="assemble-btn" id="assembleBtn">make scene</button>
+        <div class="glass assemble-status-bar" id="assembleStatusBar">
+          <div class="status-spinner"></div>
+          <div class="status-text" id="assembleStatusText">Assembling...</div>
+        </div>
+        <div class="glass final-video-card" id="finalVideoCard">
+          <div class="final-label">final scene</div>
+          <video id="finalVideo" controls preload="metadata" playsinline></video>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const uploadZone = document.getElementById("uploadZone");
+    const fileInput = document.getElementById("fileInput");
+    const previewImg = document.getElementById("previewImg");
+    const promptInput = document.getElementById("promptInput");
+    const generateBtn = document.getElementById("generateBtn");
+    const statusBar = document.getElementById("statusBar");
+    const statusText = document.getElementById("statusText");
+    const progressFill = document.getElementById("progressFill");
+    const spinner = document.getElementById("spinner");
+    const storyboard = document.getElementById("storyboard");
+    const outputCard = document.getElementById("outputCard");
+    const playback = document.getElementById("playback");
+    const playbackImg = document.getElementById("playbackImg");
+    const playBtn = document.getElementById("playBtn");
+    const speedSelect = document.getElementById("speedSelect");
+    const frameCounter = document.getElementById("frameCounter");
+    const timeline = document.getElementById("timeline");
+
+    let uploadedFilename = null;
+    let frames = [];
+    let playing = false;
+    let playInterval = null;
+    let currentPlayFrame = 0;
+    let generationContext = {
+      sessionId: null,
+      seed: null,
+      identityAnchor: null,
+      frameDescriptions: null,
+      videoPrompts: null,
+      completedVideos: [],
+    };
+
+    // Upload
+    uploadZone.addEventListener("click", () => fileInput.click());
+    uploadZone.addEventListener("dragover", (e) => { e.preventDefault(); uploadZone.classList.add("dragover"); });
+    uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragover"));
+    uploadZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+
+    async function handleFile(file) {
+      if (!file.type.startsWith("image/")) return;
+      const formData = new FormData();
+      formData.append("image", file);
+      const resp = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await resp.json();
+      if (data.filename) {
+        uploadedFilename = data.filename;
+        previewImg.src = data.url;
+        uploadZone.classList.add("has-image");
+        checkReady();
+      }
+    }
+
+    promptInput.addEventListener("input", checkReady);
+    function checkReady() {
+      generateBtn.disabled = !(uploadedFilename && promptInput.value.trim().length > 5);
+    }
+
+    // Generate
+    generateBtn.addEventListener("click", async () => {
+      if (!uploadedFilename || !promptInput.value.trim()) return;
+
+      const frameCount = parseInt(document.getElementById("frameCount").value) || 10;
+      const aspectRatio = document.getElementById("aspectRatio").value;
+
+      generateBtn.disabled = true;
+      statusBar.classList.add("visible");
+      storyboard.innerHTML = "";
+      storyboard.style.display = "grid";
+      outputCard.querySelector(".empty-state").style.display = "none";
+      playback.classList.remove("visible");
+      frames = [];
+
+      for (let i = 0; i < frameCount; i++) {
+        const card = document.createElement("div");
+        card.className = "frame-card";
+        card.id = `frame-${i}`;
+        card.innerHTML = `
+          <div class="img-wrap">
+            <div class="loading-placeholder">
+              <div class="bar"></div>
+              <span>${i + 1}</span>
+            </div>
+          </div>
+          <div class="meta">
+            <span class="frame-num">F${i + 1}</span>
+            <span class="badge">${i === 0 ? "ref" : "..."}</span>
+          </div>
+        `;
+        storyboard.appendChild(card);
+      }
+
+      const resp = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageFilename: uploadedFilename,
+          prompt: promptInput.value.trim(),
+          frameCount,
+          aspectRatio,
+        }),
+      });
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try { handleEvent(JSON.parse(line.slice(6))); } catch {}
+        }
+      }
+
+      generateBtn.disabled = false;
+      spinner.style.display = "none";
+      statusText.textContent = "Complete";
+      progressFill.style.width = "100%";
+
+      if (frames.length > 1) setupPlayback();
+    });
+
+    function handleEvent(data) {
+      if (data.type === "frame") {
+        const card = document.getElementById(`frame-${data.index}`);
+        if (!card) return;
+        frames[data.index] = data.url;
+        card.querySelector(".img-wrap").innerHTML = `<img src="${data.url}" />`;
+        card.querySelector(".badge").textContent = data.index === 0 ? "ref" : "done";
+        const progress = ((data.index + 1) / data.total) * 100;
+        progressFill.style.width = `${progress}%`;
+        statusText.textContent = data.status || `Frame ${data.index + 1}/${data.total}`;
+      }
+      if (data.type === "progress") statusText.textContent = data.status;
+      if (data.type === "error") {
+        const card = document.getElementById(`frame-${data.index}`);
+        if (card) {
+          card.querySelector(".badge").textContent = "err";
+          card.querySelector(".badge").style.color = "var(--error)";
+        }
+        statusText.textContent = data.status;
+      }
+      if (data.type === "complete") {
+        statusText.textContent = `${data.total} frames`;
+        generationContext.sessionId = data.sessionId;
+        generationContext.seed = data.seed;
+        generationContext.identityAnchor = data.identityAnchor;
+        generationContext.frameDescriptions = data.frameDescriptions;
+        generationContext.completedVideos = [];
+        addFrameRetryOverlays();
+        showSceneSection();
+      }
+    }
+
+    function setupPlayback() {
+      playback.classList.add("visible");
+      timeline.innerHTML = "";
+      const validFrames = frames.filter(Boolean);
+      validFrames.forEach((_, i) => {
+        const tick = document.createElement("div");
+        tick.className = `tick ${i === 0 ? "active" : ""}`;
+        tick.addEventListener("click", () => jumpToFrame(i));
+        timeline.appendChild(tick);
+      });
+      currentPlayFrame = 0;
+      playbackImg.src = validFrames[0];
+      frameCounter.textContent = `1/${validFrames.length}`;
+    }
+
+    function jumpToFrame(i) {
+      const validFrames = frames.filter(Boolean);
+      currentPlayFrame = i;
+      playbackImg.src = validFrames[i];
+      frameCounter.textContent = `${i + 1}/${validFrames.length}`;
+      timeline.querySelectorAll(".tick").forEach((t, idx) => t.classList.toggle("active", idx === i));
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (playing) {
+        clearInterval(playInterval);
+        playing = false;
+        playBtn.innerHTML = "&#9654;";
+      } else {
+        playing = true;
+        playBtn.innerHTML = "&#9646;&#9646;";
+        const speed = parseInt(speedSelect.value);
+        const validFrames = frames.filter(Boolean);
+        playInterval = setInterval(() => {
+          currentPlayFrame = (currentPlayFrame + 1) % validFrames.length;
+          jumpToFrame(currentPlayFrame);
+        }, speed);
+      }
+    });
+
+    speedSelect.addEventListener("change", () => {
+      if (playing) {
+        clearInterval(playInterval);
+        const speed = parseInt(speedSelect.value);
+        const validFrames = frames.filter(Boolean);
+        playInterval = setInterval(() => {
+          currentPlayFrame = (currentPlayFrame + 1) % validFrames.length;
+          jumpToFrame(currentPlayFrame);
+        }, speed);
+      }
+    });
+
+    // ═══════════════════════════════════════════
+    // Scene Video Generation
+    // ═══════════════════════════════════════════
+
+    const sceneSection = document.getElementById("sceneSection");
+    const sceneBtn = document.getElementById("sceneBtn");
+    const sceneStatusBar = document.getElementById("sceneStatusBar");
+    const sceneStatusText = document.getElementById("sceneStatusText");
+    const sceneProgressFill = document.getElementById("sceneProgressFill");
+    const sceneSpinner = document.getElementById("sceneSpinner");
+    const videoGrid = document.getElementById("videoGrid");
+    const videoOutputCard = document.getElementById("videoOutputCard");
+
+    // Show scene section when storyboard completes
+    function showSceneSection() {
+      sceneSection.classList.add("visible");
+    }
+
+    // Scene generate button handler
+    sceneBtn.addEventListener("click", async () => {
+      const validFrames = frames.filter(Boolean);
+      if (validFrames.length < 2) return;
+
+      const duration = document.getElementById("sceneDuration").value;
+      const aspectRatio = document.getElementById("aspectRatio").value;
+      const segmentCount = validFrames.length - 1;
+
+      sceneBtn.disabled = true;
+      sceneStatusBar.classList.add("visible");
+      sceneSpinner.style.display = "block";
+      sceneProgressFill.style.width = "0%";
+      sceneStatusText.textContent = "Initializing scene generation...";
+
+      // Build video grid placeholders
+      videoGrid.innerHTML = "";
+      videoGrid.style.display = "grid";
+      videoOutputCard.querySelector(".empty-state").style.display = "none";
+
+      for (let i = 0; i < segmentCount; i++) {
+        const card = document.createElement("div");
+        card.className = "video-card";
+        card.id = `video-${i}`;
+        card.innerHTML = `
+          <div class="video-wrap">
+            <div class="loading-placeholder">
+              <div class="bar"></div>
+              <span>Segment ${i + 1}</span>
+            </div>
+          </div>
+          <div class="meta">
+            <span class="frame-num">S${i + 1}</span>
+            <span class="badge">queued</span>
+          </div>
+        `;
+        videoGrid.appendChild(card);
+      }
+
+      // Send request
+      const resp = await fetch("/api/generate-scene", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          frameUrls: validFrames,
+          prompt: promptInput.value.trim(),
+          duration,
+          aspectRatio,
+        }),
+      });
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let completedCount = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            handleSceneEvent(event, segmentCount);
+            if (event.type === "scene-video") completedCount++;
+          } catch {}
+        }
+      }
+
+      sceneBtn.disabled = false;
+      sceneSpinner.style.display = "none";
+      sceneStatusText.textContent = `${completedCount}/${segmentCount} segments complete`;
+      sceneProgressFill.style.width = "100%";
+    });
+
+    function handleSceneEvent(data, segmentCount) {
+      if (data.type === "scene-status") {
+        sceneStatusText.textContent = data.status;
+        if (data.phase === "submitting" && typeof data.index === "number") {
+          sceneProgressFill.style.width = `${((data.index + 1) / segmentCount) * 20}%`;
+        }
+      }
+
+      if (data.type === "scene-prompts") {
+        sceneStatusText.textContent = data.status;
+        sceneProgressFill.style.width = "15%";
+        if (data.prompts) generationContext.videoPrompts = data.prompts;
+      }
+
+      if (data.type === "scene-submitted") {
+        const card = document.getElementById(`video-${data.index}`);
+        if (card) card.querySelector(".badge").textContent = "generating";
+        sceneProgressFill.style.width = `${20 + ((data.index + 1) / segmentCount) * 10}%`;
+      }
+
+      if (data.type === "scene-video") {
+        const card = document.getElementById(`video-${data.index}`);
+        if (card) {
+          card.querySelector(".video-wrap").innerHTML = `<video src="${data.url}" controls preload="metadata" loop playsinline></video>`;
+          card.querySelector(".badge").textContent = "done";
+          addVideoRetryOverlay(data.index);
+        }
+        generationContext.completedVideos[data.index] = data.url;
+        const doneCount = Array.from(document.querySelectorAll('.video-card .badge')).filter(b => b.textContent === 'done').length;
+        sceneProgressFill.style.width = `${30 + (doneCount / segmentCount) * 70}%`;
+        sceneStatusText.textContent = data.status;
+      }
+
+      if (data.type === "scene-error") {
+        if (typeof data.index === "number") {
+          const card = document.getElementById(`video-${data.index}`);
+          if (card) {
+            card.querySelector(".badge").textContent = "err";
+            card.querySelector(".badge").style.color = "var(--error)";
+          }
+        }
+        sceneStatusText.textContent = data.status;
+      }
+
+      if (data.type === "scene-complete") {
+        sceneStatusText.textContent = `${data.completed}/${data.total} segments generated`;
+        sceneProgressFill.style.width = "100%";
+        document.getElementById("assembleSection").style.display = "block";
+      }
+    }
+    // ═══════════════════════════════════════════
+    // Frame & Video Regeneration
+    // ═══════════════════════════════════════════
+
+    function addFrameRetryOverlays() {
+      const cards = document.querySelectorAll(".frame-card");
+      cards.forEach((card, i) => {
+        if (i === 0) return; // skip reference frame
+        if (card.querySelector(".retry-overlay")) return;
+        const overlay = document.createElement("div");
+        overlay.className = "retry-overlay";
+        overlay.innerHTML = `<div class="retry-icon">↻</div>`;
+        overlay.addEventListener("click", (e) => {
+          e.stopPropagation();
+          regenerateFrame(i);
+        });
+        card.appendChild(overlay);
+      });
+    }
+
+    async function regenerateFrame(index) {
+      const card = document.getElementById(`frame-${index}`);
+      if (!card) return;
+      const overlay = card.querySelector(".retry-overlay");
+      if (overlay) overlay.classList.add("busy");
+      card.querySelector(".badge").textContent = "regen...";
+
+      const ctx = generationContext;
+      const desc = ctx.frameDescriptions && ctx.frameDescriptions[index];
+      const frameAction = desc ? (desc.action || desc.label || "") : "";
+
+      try {
+        const resp = await fetch("/api/regenerate-frame", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            imageFilename: uploadedFilename,
+            identityAnchor: ctx.identityAnchor || "",
+            frameAction,
+            frameLabel: desc ? desc.label : `Frame ${index + 1}`,
+            index,
+            aspectRatio: document.getElementById("aspectRatio").value,
+            sessionId: ctx.sessionId,
+          }),
+        });
+        const result = await resp.json();
+        if (result.url) {
+          frames[index] = result.url;
+          card.querySelector(".img-wrap").innerHTML = `<img src="${result.url}" />`;
+          card.querySelector(".badge").textContent = "done";
+          if (frames.filter(Boolean).length > 1) setupPlayback();
+        } else {
+          card.querySelector(".badge").textContent = "err";
+          card.querySelector(".badge").style.color = "var(--error)";
+        }
+      } catch (err) {
+        card.querySelector(".badge").textContent = "err";
+        card.querySelector(".badge").style.color = "var(--error)";
+      }
+      if (overlay) overlay.classList.remove("busy");
+    }
+
+    function addVideoRetryOverlay(index) {
+      const card = document.getElementById(`video-${index}`);
+      if (!card || card.querySelector(".retry-overlay")) return;
+      const overlay = document.createElement("div");
+      overlay.className = "retry-overlay";
+      overlay.innerHTML = `<div class="retry-icon">↻</div>`;
+      overlay.addEventListener("click", (e) => {
+        e.stopPropagation();
+        regenerateSegment(index);
+      });
+      card.appendChild(overlay);
+    }
+
+    async function regenerateSegment(index) {
+      const card = document.getElementById(`video-${index}`);
+      if (!card) return;
+      const overlay = card.querySelector(".retry-overlay");
+      if (overlay) overlay.classList.add("busy");
+      card.querySelector(".badge").textContent = "regen...";
+
+      const startFrame = frames[index];
+      const endFrame = frames[index + 1];
+      const prompt = generationContext.videoPrompts && generationContext.videoPrompts[index]
+        ? generationContext.videoPrompts[index]
+        : promptInput.value.trim();
+
+      try {
+        const resp = await fetch("/api/regenerate-segment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            startFrameUrl: startFrame,
+            endFrameUrl: endFrame,
+            prompt,
+            index,
+            duration: document.getElementById("sceneDuration").value,
+            aspectRatio: document.getElementById("aspectRatio").value,
+            sessionId: generationContext.sessionId,
+          }),
+        });
+        const result = await resp.json();
+        if (result.url) {
+          generationContext.completedVideos[index] = result.url;
+          card.querySelector(".video-wrap").innerHTML = `<video src="${result.url}" controls preload="metadata" loop playsinline></video>`;
+          card.querySelector(".badge").textContent = "done";
+        } else {
+          card.querySelector(".badge").textContent = "err";
+          card.querySelector(".badge").style.color = "var(--error)";
+        }
+      } catch (err) {
+        card.querySelector(".badge").textContent = "err";
+        card.querySelector(".badge").style.color = "var(--error)";
+      }
+      if (overlay) overlay.classList.remove("busy");
+    }
+
+    // ═══════════════════════════════════════════
+    // Scene Assembly
+    // ═══════════════════════════════════════════
+
+    const assembleBtn = document.getElementById("assembleBtn");
+    const assembleStatusBar = document.getElementById("assembleStatusBar");
+    const assembleStatusText = document.getElementById("assembleStatusText");
+    const finalVideoCard = document.getElementById("finalVideoCard");
+    const finalVideo = document.getElementById("finalVideo");
+
+    assembleBtn.addEventListener("click", async () => {
+      const videos = generationContext.completedVideos.filter(Boolean);
+      if (videos.length < 1) {
+        assembleStatusText.textContent = "No completed video segments to assemble.";
+        assembleStatusBar.classList.add("visible");
+        return;
+      }
+
+      assembleBtn.disabled = true;
+      assembleStatusBar.classList.add("visible");
+      assembleStatusText.textContent = `Assembling ${videos.length} segments...`;
+      finalVideoCard.classList.remove("visible");
+
+      try {
+        const resp = await fetch("/api/assemble-scene", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            videoUrls: videos,
+            sessionId: generationContext.sessionId,
+          }),
+        });
+        const result = await resp.json();
+        if (result.url) {
+          finalVideo.src = result.url;
+          finalVideoCard.classList.add("visible");
+          assembleStatusText.textContent = "Scene assembled!";
+        } else {
+          assembleStatusText.textContent = result.error || "Assembly failed.";
+        }
+      } catch (err) {
+        assembleStatusText.textContent = `Error: ${err.message}`;
+      }
+      assembleBtn.disabled = false;
+    });
+  </script>
+</body>
+</html>

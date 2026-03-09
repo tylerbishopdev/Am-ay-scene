@@ -1,0 +1,10 @@
+node_modules/
+frames/
+uploads/
+videos/
+.DS_Store
+.claude/
+*.png
+*.jpg
+*.jpeg
+*.mp4
